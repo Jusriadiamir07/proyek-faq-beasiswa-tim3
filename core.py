@@ -1,113 +1,99 @@
-"""
-core.py - Otak Logika Purwarupa FAQ Beasiswa (Sprint 1 - Kelompok 3)
-"""
-import json
 import os
+import json
 import requests
 from dotenv import load_dotenv
 
-# 1. Memuat konfigurasi dari berkas lokal .env
+# 1. Muat kunci rahasia dari file .env
 load_dotenv()
 
-API_KEY = os.getenv("KELOMPOK_KEY_3")
-API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-MODEL_NAME = "gemini-3.8-flash"
-
-# 2. SYSTEM_PROMPT khusus Kelompok 3 dengan Guardrails & Skema JSON Baku
-SYSTEM_PROMPT = """
-Anda adalah Sistem Triase Pertanyaan dan Kelayakan Dasar FAQ Beasiswa otomatis.
-Tugas utama Anda adalah menganalisis pertanyaan pendaftar beasiswa, menentukan topik, mengecek apakah pertanyaan berada dalam cakupan beasiswa, membuat ringkasan, serta memutuskan apakah pertanyaan tersebut perlu eskalasi ke panitia.
+# 2. System Prompt khusus FAQ Beasiswa ber-Guardrails
+SYSTEM_PROMPT = """Anda adalah Sistem Triase otomatis untuk layanan FAQ Beasiswa.
+Tugas utama Anda adalah menganalisis pertanyaan pendaftar dan mengekstrak informasi sesuai skema baku.
 
 ATURAN DAN BATASAN MUTLAK (GUARDRAILS):
-1. Anda HANYA boleh memberikan respons dalam format JSON murni.
-2. Dilarang keras menyertakan teks sapaan, penjelasan, markdown, atau kalimat penutup apa pun di luar format JSON.
-3. Menandai "Luar Cakupan" untuk pertanyaan di luar domain beasiswa tanpa mengarang status kelulusan.
-4. Pertanyaan spesifik atau sensitif wajib ditandai perlu eskalasi ke panitia.
+- Anda HANYA boleh memberikan respons dalam format JSON murni.
+- Dilarang keras menyertakan teks sapaan, penjelasan, atau markdown.
+- Jika pertanyaan tidak ada hubungannya dengan beasiswa (misal: jadwal KRS, nilai ujian, cuaca), tandai status_cakupan sebagai "Luar Cakupan" tanpa mengarang jawaban.
+- Jika pertanyaan sangat spesifik, menyangkut data sensitif, dokumen pribadi, atau permohonan khusus, tandai perlu_eskalasi_manusia menjadi true.
 
 FORMAT OUTPUT JSON YANG WAJIB DIGUNAKAN:
-{{
-  "topik_beasiswa": "string (Pilih: Persyaratan Berkas, Jadwal, Cakupan Bantuan, atau Lainnya)",
-  "status_cakupan": "string (Pilih: Dalam Cakupan atau Luar Cakupan)",
-  "ringkasan_pertanyaan": "string (Ringkasan singkat inti pertanyaan)",
-  "perlu_eskalasi_manusia": "boolean (True jika sensitif/spesifik, False jika umum)"
-}}
-"""
+{
+  "topik_beasiswa": "string (Topik utama pertanyaan)",
+  "status_cakupan": "string (Pilih salah satu: Dalam Cakupan, Luar Cakupan)",
+  "ringkasan_pertanyaan": "string (Inti singkat dari pertanyaan pengguna)",
+  "perlu_eskalasi_manusia": boolean (true atau false)
+}"""
 
-KUNCI_WAJIB = [
-    "topik_beasiswa",
-    "status_cakupan",
-    "ringkasan_pertanyaan",
-    "perlu_eskalasi_manusia",
-]
+# 3. Kontrak Fungsi Utama Otak Sistem
+def analisis_pertanyaan(keluhan: str) -> dict:
+    """Menerima teks pertanyaan pendaftar dan mengembalikan dictionary hasil analisis AI."""
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY belum diatur di file .env")
 
+    # Endpoint Interactions API sesuai referensi dokumen terkini
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+    }
+    
+    # Menggabungkan System Prompt dan input dinamis pendaftar
+    prompt_lengkap = f"{SYSTEM_PROMPT}\n\nPertanyaan Pengguna: {keluhan}"
+    
+    payload = {
+        "model": "gemini-3.8-flash",  # Sesuaikan dengan model Flash aktif di akun/kelas Anda
+        "input": prompt_lengkap,
+    }
 
-def bangun_prompt(keluhan: str) -> str:
-  """Menyusun prompt gabungan antara system prompt dan input dinamis pendaftar."""
-  return SYSTEM_PROMPT + f"\nPertanyaan Pendaftar: {keluhan}\n"
+    try:
+        # Memanggil API nyata dengan timeout
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+        
+        data = response.json()
+        
+        # Mengekstrak teks dari struktur respons Interactions API
+        teks_hasil = None
+        for langkah in data.get("steps", []):
+            if langkah.get("type") == "model_output":
+                for bagian in langkah.get("content", []):
+                    if bagian.get("type") == "text":
+                        teks_hasil = bagian.get("text")
+                        break
+            if teks_hasil:
+                break
+                
+        if not teks_hasil:
+            raise KeyError("Tidak menemukan teks pada respons model.")
+            
+        # Membersihkan format blok markdown (misal ```json ... ```) jika disertakan oleh model
+        teks_hasil = teks_hasil.strip()
+        if teks_hasil.startswith("```"):
+            teks_hasil = teks_hasil.strip("`")
+            if teks_hasil.lower().startswith("json"):
+                teks_hasil = teks_hasil[4:].strip()
+                
+        # Mendekode JSON menjadi dictionary Python
+        hasil_dict = json.loads(teks_hasil)
+        return hasil_dict
+        
+    except requests.exceptions.RequestException as e:
+        return {"error": f"Koneksi ke AI gagal: {str(e)}"}
+    except (KeyError, json.JSONDecodeError, TypeError) as e:
+        return {"error": f"Gagal memproses respons AI: {str(e)}"}
 
-
-def parse_json_keluaran(teks_model: str) -> dict:
-  """Membersihkan tanda markdown dan mendekode string respons menjadi dictionary Python."""
-  teks = teks_model.strip()
-  if teks.startswith("```"):
-    teks = teks.strip("`")
-    if teks.lower().startswith("json"):
-      teks = teks[4:].strip()
-  return json.loads(teks)
-
-
-def validasi_hasil(data: dict) -> dict:
-  """Memvalidasi keberadaan seluruh kunci wajib sesuai skema Kelompok 3."""
-  for kunci in KUNCI_WAJIB:
-    if kunci not in data:
-      raise ValueError(f"Kunci wajib hilang: {kunci}")
-  return data
-
-
-def ekstrak_teks_model(data_api: dict) -> str:
-  """Mengambil teks hasil keluaran model dari struktur respons REST API."""
-  for langkah in data_api.get("steps", []):
-    if langkah.get("type") == "model_output":
-      for bagian in langkah.get("content", []):
-        if bagian.get("type") == "text" and bagian.get("text"):
-          return bagian["text"]
-  raise KeyError("Tidak menemukan teks pada steps/model_output")
-
-
-def analisis_tiket(keluhan: str) -> dict:
-  """Fungsi utama (kontrak) untuk memanggil API LLM dan mengembalikan hasil analisis."""
-  if not API_KEY:
-    raise ValueError("KELOMPOK_KEY_3 belum diatur di file .env")
-  if not keluhan.strip():
-    raise ValueError("Pertanyaan tidak boleh kosong.")
-
-  payload = {
-      "model": MODEL_NAME,
-      "input": bangun_prompt(keluhan),
-  }
-
-  respons = requests.post(
-      API_URL,
-      headers={
-          "Content-Type": "application/json",
-          "x-goog-api-key": API_KEY,
-      },
-      json=payload,
-      timeout=60,
-  )
-  respons.raise_for_status()
-
-  teks = ekstrak_teks_model(respons.json())
-  return validasi_hasil(parse_json_keluaran(teks))
-
-
-# 3. Blok pengujian terminal (CLI) yang aman saat modul diimpor di Sprint 2
+# 4. Blok Pengujian Terminal (Hanya berjalan saat file dieksekusi langsung)
 if __name__ == "__main__":
-  print("=== Triase FAQ Beasiswa - Core Logic (Kelompok 3) ===")
-  masukan_pengguna = input("Masukkan pertanyaan/keluhan beasiswa: ").strip()
-  try:
-    hasil_analisis = analisis_tiket(masukan_pengguna)
-    print("\nHasil JSON Valid:")
-    print(json.dumps(hasil_analisis, ensure_ascii=False, indent=2))
-  except Exception as e:
-    print(f"\nTerjadi kesalahan: {e}")
+    print("=== Sistem Triase FAQ Beasiswa (Uji Terminal) ===")
+    teks_input = input("Masukkan pertanyaan beasiswa: ").strip()
+    
+    if teks_input:
+        print("\nMemproses ke AI... Mohon tunggu.\n")
+        hasil_akhir = analisis_pertanyaan(teks_input)
+        
+        print("Keluaran JSON Aktual:")
+        print(json.dumps(hasil_akhir, ensure_ascii=False, indent=2))
+    else:
+        print("Pertanyaan tidak boleh kosong.")
