@@ -49,7 +49,7 @@ def analisis_pertanyaan(keluhan: str) -> dict:
 
     try:
         # Memanggil API nyata dengan timeout
-        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response = requests.post(url, headers=headers, json=payload, timeout=60)
         response.raise_for_status()
         
         data = response.json()
