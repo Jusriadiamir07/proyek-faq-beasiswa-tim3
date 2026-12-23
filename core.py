@@ -43,7 +43,7 @@ def analisis_pertanyaan(keluhan: str) -> dict:
     prompt_lengkap = f"{SYSTEM_PROMPT}\n\nPertanyaan Pengguna: {keluhan}"
     
     payload = {
-        "model": "gemini-3.8-flash",  # Sesuaikan dengan model Flash aktif di akun/kelas Anda
+        "model": "gemini-4-hydrogen",  # Sesuaikan dengan model Flash aktif di akun/kelas Anda
         "input": prompt_lengkap,
     }
 

@@ -114,3 +114,10 @@ Batasan Sistem & Tata Kelola (Guardrails)
 Pencegahan Halusinasi: Pertanyaan di luar domain program beasiswa akan otomatis ditandai sebagai "Luar Cakupan" tanpa mengarang informasi kelulusan.
 
 Human-in-the-Loop: Pertanyaan spesifik, sensitif, atau kasus pengecualian (seperti kendala legalisir berkas) akan ditandai "perlu_eskalasi_manusia": true untuk ditinjau langsung oleh panitia.
+
+```markdown
+### Menjalankan Antarmuka Web (Streamlit — Sprint 2)
+Pastikan *virtual environment* (`.venv`) sudah aktif dan dependensi (termasuk `streamlit`) sudah terpasang, lalu jalankan:
+
+```bash
+streamlit run app.py
