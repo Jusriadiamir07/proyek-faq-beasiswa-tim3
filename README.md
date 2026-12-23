@@ -7,6 +7,7 @@ Proyek ini merupakan purwarupa core logic (otak sistem) berbasis AI untuk melaku
 proyek-faq-beasiswa-tim3/
 │
 ├── core.py             # Modul otak sistem (System Prompt, API Call, Parsing & Validasi JSON)
+├── app.py              # ntarmuka pengguna Streamlit yang mengimpor fungsi dari `core.py`
 ├── .env                # Berkas kredensial lokal (Wajib dijaga rahasia, tidak di-commit ke Git)
 ├── .env.example        # Berkas templat variabel lingkungan tanpa kunci API asli
 ├── .gitignore          # Pengaman berkas sensitif (.env), venv, dan cache Python
@@ -115,9 +116,9 @@ Pencegahan Halusinasi: Pertanyaan di luar domain program beasiswa akan otomatis 
 
 Human-in-the-Loop: Pertanyaan spesifik, sensitif, atau kasus pengecualian (seperti kendala legalisir berkas) akan ditandai "perlu_eskalasi_manusia": true untuk ditinjau langsung oleh panitia.
 
-```markdown
+markdown
 ### Menjalankan Antarmuka Web (Streamlit — Sprint 2)
 Pastikan *virtual environment* (`.venv`) sudah aktif dan dependensi (termasuk `streamlit`) sudah terpasang, lalu jalankan:
 
-```bash
+bash
 streamlit run app.py
